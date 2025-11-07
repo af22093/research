@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>擬似Twitter環境</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; background-color: #f0f2f5; margin: 0; padding-top: 70px; /* ヘッダーの高さ分 */ }
+        .container { max-width: 600px; margin: 0 auto; padding: 20px; }
+        .header {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            background-color: #ffffff;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            padding: 10px 20px;
+            box-sizing: border-box;
+            z-index: 1000;
+        }
+        .header-content {
+            max-width: 600px;
+            margin: 0 auto;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        h1 { 
+            font-size: 1.5em; 
+            color: #1877f2; 
+            margin: 0; 
+        }
+        .timer { 
+            font-size: 1.2em; 
+            font-weight: bold; 
+            color: #1c1e21; 
+            min-width: 60px;
+            text-align: right;
+        }
+        .start-screen { 
+            background-color: #fff; 
+            padding: 30px; 
+            border-radius: 8px; 
+            text-align: center; 
+            box-shadow: 0 1px 3px rgba(0,0,0,0.12);
+        }
+        .start-screen h2 { margin-top: 0; }
+        .start-screen .button-group button { 
+            width: 80px; 
+            margin: 10px; 
+            font-size: 16px;
+            padding: 10px;
+        }
+        #status { 
+            text-align: center; 
+            margin: 15px 0; 
+            color: #657786; 
+            font-style: italic; 
+        }
+        .timeline-container { 
+            background-color: #ffffff; 
+            border: 1px solid #dddfe2; 
+            border-radius: 8px; 
+            padding: 10px; 
+            min-height: 100vh; /* 画面の高さいっぱいに広げる */
+        }
+        .tweet { 
+            border-bottom: 1px solid #e0e0e0; 
+            padding: 15px; 
+        }
+        .tweet:last-child {
+            border-bottom: none;
+        }
+        .tweet p { 
+            margin: 0 0 10px 0; 
+            font-size: 16px; 
+            line-height: 1.5; 
+            white-space: pre-wrap; 
+        }
+        .tweet .source-info { 
+            font-size: 12px; 
+            color: #657786; 
+            text-align: right; 
+        }
+        .tweet-Low { background-color: #e8f5e9; }
+        .tweet-Mid { background-color: #fff3e0; }
+        .tweet-High { background-color: #ffebee; }
+        #loading { 
+            text-align: center; 
+            padding: 20px; 
+            font-style: italic; 
+            color: #888; 
+            display: none; 
+        }
+        .modal-overlay { 
+            position: fixed; 
+            top: 0; 
+            left: 0; 
+            width: 100%; 
+            height: 100%; 
+            background: rgba(0,0,0,0.7); 
+            display: flex; 
+            justify-content: center; 
+            align-items: center; 
+            z-index: 1000; 
+        }
+        .survey-modal { 
+            background-color: #fff; 
+            padding: 20px 30px; 
+            border-radius: 8px; 
+            width: 80%; 
+            max-width: 500px; 
+            text-align: center; 
+        }
+        .survey-modal h2 { margin-top: 0; }
+        .vas-container { 
+            display: flex; 
+            align-items: center; 
+            justify-content: space-between; 
+            margin: 20px 0; 
+        }
+        .vas-container span { 
+            font-size: 14px; 
+            color: #666; 
+        }
+        #stressSlider { 
+            flex-grow: 1; 
+            margin: 0 15px; 
+        }
+        #stressValueDisplay { 
+            font-size: 1.5em; 
+            font-weight: bold; 
+            color: #1877f2; 
+            margin-bottom: 15px; 
+        }
+        #submitSurveyBtn { 
+            width: 100%; 
+            padding: 12px; 
+            font-size: 16px; 
+            background-color: #28a745;
+        }
+        #submitSurveyBtn:hover {
+            background-color: #218838;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <div class="header-content">
+            <h1>擬似タイムライン実験</h1>
+            <div id="timer" class="timer">--:--</div>
+        </div>
+    </div>
+
+    <div class="container">
+        <div id="start-screen" class="start-screen">
+            <h2>ストレス密度を選択してください</h2>
+            <p>実験は合計で約17分間かかります。</p>
+            <div class="button-group">
+                <button onclick="startExperiment(0)">0%</button>
+                <button onclick="startExperiment(25)">25%</button>
+                <button onclick="startExperiment(50)">50%</button>
+                <button onclick="startExperiment(70)">70%</button>
+            </div>
+        </div>
+
+        <div id="main-content" style="display: none;">
+            <div id="status"></div>
+            <div class="timeline-container" id="timeline-container"></div>
+            <div id="loading">読み込み中...</div>
+        </div>
+
+        <div id="survey-overlay" class="modal-overlay" style="display: none;">
+            <div class="survey-modal">
+                <h2 id="survey-title">ストレスレベルを評価してください</h2>
+                <p>現在のストレスレベルを0（全く感じない）から100（非常に強く感じる）で評価してください。</p>
+                <div id="stressValueDisplay">50</div>
+                <div class="vas-container">
+                    <span>0</span>
+                    <input type="range" id="stressSlider" min="0" max="100" value="50">
+                    <span>100</span>
+                </div>
+                <button id="submitSurveyBtn">回答する</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE_URL = 'http://127.0.0.1:5000';
+        
+        // DOM Elements
+        const timelineContainer = document.getElementById('timeline-container');
+        const statusDisplay = document.getElementById('status');
+        const loadingIndicator = document.getElementById('loading');
+        const surveyOverlay = document.getElementById('survey-overlay');
+        const surveyTitle = document.getElementById('survey-title');
+        const timerDisplay = document.getElementById('timer');
+        const stressSlider = document.getElementById('stressSlider');
+        const stressValueDisplay = document.getElementById('stressValueDisplay');
+        const submitSurveyBtn = document.getElementById('submitSurveyBtn');
+        const startScreen = document.getElementById('start-screen');
+        const mainContent = document.getElementById('main-content');
+
+        // State variables
+        let isLoading = false;
+        let chosenProbability = 0;
+        let currentProbability = 0;
+        let actualProbability = 0;
+        let sessionId = Date.now().toString(36) + Math.random().toString(36).substr(2);
+        let intervalCount = 0; // 0: pre, 1: warmup, 2-4: main experiment
+        let timerInterval;
+        let timeLeft;
+        let onTimerEnd;
+        let experimentState = 'not_started'; // 'not_started', 'warmup', 'survey', 'main_experiment', 'finished'
+
+        // --- Event Listeners ---
+        stressSlider.addEventListener('input', () => {
+            stressValueDisplay.textContent = stressSlider.value;
+        });
+
+        window.addEventListener('scroll', () => {
+            // 画面下部に近づいたら新しい投稿を読み込む
+            if ((experimentState === 'warmup' || experimentState === 'main_experiment') && !isLoading) {
+                // ドキュメントの末尾から500px手前までスクロールしたら次のデータを読み込む
+                if (window.innerHeight + window.scrollY >= document.body.offsetHeight - 500) {
+                    fetchAndRenderTimeline(false, currentProbability); // Append new content
+                }
+            }
+        });
+
+        // --- Experiment Flow Control ---
+        async function startExperiment(targetPercentage) {
+            chosenProbability = targetPercentage / 100.0;
+            startScreen.style.display = 'none';
+            mainContent.style.display = 'block';
+            
+            runNextPhase();
+        }
+
+        async function runNextPhase() {
+            intervalCount++;
+            switch(intervalCount) {
+                case 1: // 事前アンケート
+                    await showSurvey("実験開始前の状態を評価してください", 0);
+                    runNextPhase();
+                    break;
+                case 2: // 準備運動フェーズ
+                    experimentState = 'warmup';
+                    statusDisplay.textContent = 'ウォーミングアップ中 (2分間)';
+                    currentProbability = 0;
+                    timelineContainer.innerHTML = ''; // タイムラインをクリア
+                    await fetchAndRenderTimeline(true, currentProbability);
+                    startTimer(120, runNextPhase); // 2分 = 120秒
+                    break;
+                case 3: // 準備運動後のアンケート
+                    await showSurvey("ウォーミングアップ後の状態を評価してください", 1);
+                    runNextPhase();
+                    break;
+                case 4: // 本番フェーズ1
+                    experimentState = 'main_experiment';
+                    currentProbability = chosenProbability; // 選択されたストレスレベルに切り替え
+                    statusDisplay.textContent = `実験中 (目標ストレス: ${chosenProbability * 100}%) - 1/3`;
+                    timelineContainer.innerHTML = ''; // タイムラインをクリア
+                    await fetchAndRenderTimeline(true, currentProbability);
+                    startTimer(300, runNextPhase); // 5分 = 300秒
+                    break;
+                case 5: // 本番フェーズ1後のアンケート
+                    await showSurvey(`アンケート (1/3)`, 2);
+                    runNextPhase();
+                    break;
+                case 6: // 本番フェーズ2
+                    statusDisplay.textContent = `実験中 (目標ストレス: ${chosenProbability * 100}%) - 2/3`;
+                    startTimer(300, runNextPhase);
+                    break;
+                case 7: // 本番フェーズ2後のアンケート
+                    await showSurvey(`アンケート (2/3)`, 3);
+                    runNextPhase();
+                    break;
+                case 8: // 本番フェーズ3
+                    statusDisplay.textContent = `実験中 (目標ストレス: ${chosenProbability * 100}%) - 3/3`;
+                    startTimer(300, runNextPhase);
+                    break;
+                case 9: // 最終アンケート
+                    await showSurvey(`アンケート (3/3)`, 4);
+                    runNextPhase();
+                    break;
+                default: // 終了
+                    experimentState = 'finished';
+                    statusDisplay.textContent = '実験終了です。ご協力ありがとうございました。';
+                    clearInterval(timerInterval);
+                    timerDisplay.textContent = "終了";
+                    timelineContainer.innerHTML = '<h2>実験は終了しました。ブラウザを閉じてください。</h2>';
+            }
+        }
+
+        // --- Timer Logic ---
+        function startTimer(duration, callback) {
+            timeLeft = duration;
+            onTimerEnd = callback;
+            resumeTimer();
+        }
+
+        function pauseTimer() {
+            clearInterval(timerInterval);
+        }
+
+        function resumeTimer() {
+            if (experimentState === 'finished') return;
+            timerInterval = setInterval(() => {
+                if (timeLeft < 0) {
+                    clearInterval(timerInterval);
+                    onTimerEnd();
+                    return;
+                }
+                const minutes = String(Math.floor(timeLeft / 60)).padStart(2, '0');
+                const seconds = String(timeLeft % 60).padStart(2, '0');
+                timerDisplay.textContent = `${minutes}:${seconds}`;
+                timeLeft--;
+            }, 1000);
+        }
+
+        // --- Survey Logic ---
+        function showSurvey(title, intervalId) {
+            return new Promise(resolve => {
+                pauseTimer();
+                experimentState = 'survey';
+                surveyTitle.textContent = title;
+                surveyOverlay.style.display = 'flex';
+                
+                submitSurveyBtn.onclick = () => {
+                    const stressLevel = stressSlider.value;
+                    sendSurveyData(stressLevel, intervalId);
+                    surveyOverlay.style.display = 'none';
+                    stressSlider.value = 50; // Reset slider
+                    stressValueDisplay.textContent = '50';
+                    // 状態を更新してからタイマーを再開
+                    if (intervalId === 0) experimentState = 'warmup';
+                    else experimentState = 'main_experiment';
+                    resumeTimer();
+                    resolve();
+                };
+            });
+        }
+
+        async function sendSurveyData(stressLevel, intervalNum) {
+            const data = {
+                sessionId: sessionId,
+                targetProbability: chosenProbability,
+                actualProbability: actualProbability,
+                interval: intervalNum, // 0=pre, 1=post-warmup, 2,3,4=main intervals
+                stressLevel: stressLevel,
+                timestamp: new Date().toISOString()
+            };
+
+            try {
+                const response = await fetch(`${API_BASE_URL}/api/save_survey`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(data),
+                });
+                if (!response.ok) {
+                    throw new Error('サーバーへのデータ送信に失敗しました。');
+                }
+                console.log('Survey data sent:', data);
+            } catch (error) {
+                console.error('Error sending survey data:', error);
+                statusDisplay.textContent = 'アンケートデータの保存に失敗しました。';
+            }
+        }
+
+        // --- Timeline Fetching and Rendering ---
+        async function fetchAndRenderTimeline(isNewSearch = false, probability) {
+            if (isLoading) return;
+            isLoading = true;
+
+            // APIへのリクエストURLを構築
+            const apiUrl = `${API_BASE_URL}/api/timeline?probability=${probability * 100}`;
+
+            if (!isNewSearch) {
+                loadingIndicator.style.display = 'block';
+            }
+
+            try {
+                const response = await fetch(apiUrl);
+                if (!response.ok) throw new Error(`サーバーエラー: ${response.status} ${response.statusText}`);
+                
+                const data = await response.json();
+                if (data.success) {
+                    actualProbability = data.actual_probability; // 取得した投稿の実際のストレス値を更新
+                    renderTimeline(data.timeline);
+                } else {
+                    throw new Error(data.message || '不明なエラーが発生しました。');
+                }
+            } catch (error) {
+                console.error('API呼び出しエラー:', error);
+                statusDisplay.textContent = `エラー: タイムラインの取得に失敗しました。バックエンドサーバーが起動しているか確認してください。`;
+                if (isNewSearch) {
+                    timelineContainer.innerHTML = `<p style="color:red; text-align:center;">${error.message}</p>`;
+                }
+            } finally {
+                isLoading = false;
+                loadingIndicator.style.display = 'none';
+            }
+        }
+
+        function renderTimeline(timelineData) {
+            if (!timelineData || timelineData.length === 0) {
+                if (timelineContainer.children.length === 0) {
+                    timelineContainer.innerHTML = '<p>表示するツイートがありません。</p>';
+                }
+                return;
+            }
+
+            const fragment = document.createDocumentFragment();
+            timelineData.forEach(tweet => {
+                const tweetDiv = document.createElement('div');
+                tweetDiv.className = 'tweet';
+                
+                if (tweet.stress <= 0.1) { // 0%
+                    tweetDiv.classList.add('tweet-Low');
+                } else if (tweet.stress > 0.1 && tweet.stress < 0.7) { // 44%
+                    tweetDiv.classList.add('tweet-Mid');
+                } else { // 74%
+                    tweetDiv.classList.add('tweet-High');
+                }
+
+                const textP = document.createElement('p');
+                textP.textContent = tweet.text;
+
+                // 実験中はソース情報を表示しない
+                // const sourceDiv = document.createElement('div');
+                // sourceDiv.className = 'source-info';
+                // sourceDiv.textContent = `ソース: ${tweet.source}`;
+
+                tweetDiv.appendChild(textP);
+                // tweetDiv.appendChild(sourceDiv);
+                fragment.appendChild(tweetDiv);
+            });
+            timelineContainer.appendChild(fragment);
+        }
+    </script>
+</body>
+</html>
